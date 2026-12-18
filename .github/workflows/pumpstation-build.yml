@@ -1,0 +1,52 @@
+# PumpStation build file (Rust). Put it in your fork as .github/workflows/pumpstation-build.yml
+# When you publish a release, GitHub builds the runner on Windows and adds pumpstation-windows-x64.zip to that release
+# (the whole output folder: the .exe, its DLLs and the files next to it), with a signed record of the exact commit.
+# No secrets are needed. Change only the values under "env" if your project needs it.
+name: PumpStation build
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+env:
+  RUST_TOOLCHAIN: "1.100.1"   # fixed; a rust-toolchain.toml in the repository wins
+  CARGO_FEATURES: "gui"        # features the program needs, comma separated (e.g. gui): see the repository's README
+  OUTPUT_DIR: target/release   # the folder with the .exe
+  EXTRA_PATHS: ""              # folders or files of the repository to add next to it, comma separated (e.g. assets,shaders)
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal
+          rustup default $env:RUST_TOOLCHAIN
+      - name: Dependencies (exactly the versions in Cargo.lock)
+        run: cargo fetch --locked
+      - name: Build
+        run: |
+          $f = @(if ($env:CARGO_FEATURES) { "--features", $env:CARGO_FEATURES })
+          cargo build --release --locked @f
+      - name: Collect the output folder
+        run: |
+          New-Item -ItemType Directory -Force pumpstation-out | Out-Null
+          Get-ChildItem $env:OUTPUT_DIR -File | Where-Object { $_.Extension -notin @('.pdb','.ilk','.exp','.lib','.d','.rlib','.rmeta','.obj','.pch','.iobj','.ipdb') } | Copy-Item -Destination pumpstation-out
+      - name: Zip the output folder
+        run: |
+          if (-not (Get-ChildItem pumpstation-out -Recurse -File -Include *.exe)) { throw "No .exe in the output folder: set OUTPUT_DIR (or CARGO_FEATURES for Rust) under env." }
+          foreach ($p in ($env:EXTRA_PATHS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { Copy-Item $p -Destination pumpstation-out -Recurse -Force }
+          Compress-Archive -Path pumpstation-out\* -DestinationPath pumpstation-windows-x64.zip
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: pumpstation-windows-x64.zip
+      - name: Add the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$env:TAG" pumpstation-windows-x64.zip --clobber --repo "$env:GITHUB_REPOSITORY"
