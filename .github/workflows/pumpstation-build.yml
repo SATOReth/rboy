@@ -36,7 +36,15 @@ jobs:
       - name: Collect the output folder
         run: |
           New-Item -ItemType Directory -Force pumpstation-out | Out-Null
-          Get-ChildItem $env:OUTPUT_DIR -File | Where-Object { $_.Extension -notin @('.pdb','.ilk','.exp','.lib','.d','.rlib','.rmeta','.obj','.pch','.iobj','.ipdb') } | Copy-Item -Destination pumpstation-out
+          Get-ChildItem $env:OUTPUT_DIR -File | Where-Object { $_.Extension -notin @('.pdb','.ilk','.exp','.lib','.d','.rlib','.rmeta','.obj','.pch','.iobj','.ipdb') -and -not $_.Name.StartsWith('.') } | Copy-Item -Destination pumpstation-out
+      - name: Visual C++ runtime next to the program
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $ver = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { $_.Name -match '^[0-9]' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          $crt = Get-ChildItem "$($ver.FullName)\x64" -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (-not $crt) { throw "Visual C++ runtime not found on the build machine." }
+          $dirs = Get-ChildItem pumpstation-out -Recurse -File -Filter *.exe | ForEach-Object { $_.DirectoryName } | Sort-Object -Unique
+          foreach ($d in $dirs) { Get-ChildItem $crt.FullName -File -Filter *.dll | Where-Object { -not (Test-Path (Join-Path $d $_.Name)) } | Copy-Item -Destination $d }
       - name: Zip the output folder
         run: |
           if (-not (Get-ChildItem pumpstation-out -Recurse -File -Include *.exe)) { throw "No .exe in the output folder: set OUTPUT_DIR (or CARGO_FEATURES for Rust) under env." }
