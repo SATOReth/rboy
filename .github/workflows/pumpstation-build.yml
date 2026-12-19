@@ -14,7 +14,7 @@ env:
   RUST_TOOLCHAIN: "1.100.1"   # fixed; a rust-toolchain.toml in the repository wins
   CARGO_FEATURES: "gui"        # features the program needs, comma separated (e.g. gui): see the repository's README
   OUTPUT_DIR: target/release   # the folder with the .exe
-  EXTRA_PATHS: ""              # folders or files of the repository to add next to it, comma separated (e.g. assets,shaders)
+  EXTRA_PATHS: "pumpstation"              # folders or files of the repository to add next to it, comma separated (e.g. assets,shaders)
 jobs:
   build:
     runs-on: windows-latest
